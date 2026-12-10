@@ -13,8 +13,8 @@ joint_trajectory_controller:
   ros__parameters:
     joints:
       - J1
-      - J2
-      - J3
+      # - J2
+      # - J3
 
     command_interfaces:
       - velocity
@@ -22,3 +22,9 @@ joint_trajectory_controller:
     state_interfaces:
       - position
       - velocity
+
+    gains:
+      J1:
+        p: 0.5
+        i: 0.01
+        d: 0.2

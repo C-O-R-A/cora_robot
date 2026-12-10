@@ -1,5 +1,13 @@
 # Command Notes
 
+## CAN Bus
+
+```bash
+sudo ip link set can0 type can bitrate 250000
+sudo ip link set can0 up
+candump can0
+```
+
 ## ROS commands
 
 Publish a joint trajectory:
@@ -8,19 +16,11 @@ Publish a joint trajectory:
 ros2 topic pub --once /joint_trajectory_controller/joint_trajectory \
   trajectory_msgs/msg/JointTrajectory \
   "{
-    joint_names: ['J1', 'J2', 'J3'],
+    joint_names: ['J1'],
     points: [
       {
-        positions: [0.0, 0.0, 0.0],
+        velocities: [0.1, 0.0, -0.1],
         time_from_start: {sec: 0, nanosec: 0}
-      },
-      {
-        positions: [0.5, 0.5, 0.5],
-        time_from_start: {sec: 20, nanosec: 0}
-      },
-      {
-        positions: [0.0, 0.0, 0.0],
-        time_from_start: {sec: 40, nanosec: 0}
       }
     ]
   }"
@@ -60,6 +60,7 @@ odrv0.axis0.requested_state = ...
 Plot live ODrive properties:
 
 ```python
+# Velocity and Bus + Motor (Iq) Current
 start_liveplotter(properties=[
     odrv0.axis0.encoder._vel_estimate_property,
     odrv0.axis0.motor.current_control._Ibus_property,
@@ -68,15 +69,9 @@ start_liveplotter(properties=[
 ```
 
 ```python
+# Position and Bus + (Iq) Motor Current
 start_liveplotter(properties=[
     odrv0.axis0.encoder._pos_estimate_property,
-    odrv0.axis0.motor.current_control._Ibus_property,
-    odrv0.axis0.motor.current_control._Iq_measured_property
-])
-```
-
-```python
-start_liveplotter(properties=[
     odrv0.axis0.motor.current_control._Ibus_property,
     odrv0.axis0.motor.current_control._Iq_measured_property
 ])

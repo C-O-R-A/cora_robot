@@ -64,7 +64,7 @@ struct Axis {
       transmission_(transmission),
       pos_gain(gains[0]),
       vel_gain(gains[1]),
-      vel_integrator_gain(gains[2])
+      vel_integrator_gain(gains[2]),
       is_fake(is_fake) {}
 
     void on_can_msg(const rclcpp::Time& timestamp, const can_frame& frame);
