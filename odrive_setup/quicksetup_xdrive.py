@@ -12,7 +12,7 @@ Flow:
     6. reconnect and verify the flags and settings survived the reboot
 
 Usage:
-    python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0
+    python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0 --startup-closed-loop   <-- reccomended
     python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0 --can-node-id 2
     python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0 --encoder-bandwidth 300
 """
@@ -141,6 +141,8 @@ def apply_flags_and_save(odrv, axis_num, can_node_id, startup_closed_loop):
     print("Saving configuration (device will reboot)...")
     try:
         odrv.save_configuration()
+        time.sleep(3)
+        odrv.reboot()
     except Exception:
         pass  # save_configuration() reboots and drops the connection, expected
 
@@ -306,9 +308,6 @@ def main():
         msg = check_startup_closed_loop(odrv, args.axis)
         if msg:
             raise RuntimeError(msg)
-        print("Axis entered closed loop by itself after reboot. Returning it to idle for safety "
-              "(it will enter closed loop again on the next boot).")
-        axis.requested_state = enums.AxisState.IDLE
         time.sleep(0.3)
 
     axis.clear_errors()
