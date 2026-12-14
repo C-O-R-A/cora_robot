@@ -29,26 +29,73 @@ from odrive.utils import dump_errors
 
 
 ODRIVE_USB_ID = "1209:0d32"
+USB_TIMEOUT = 60
 
 
-def wait_for_odrive_usb(timeout=20, poll_interval=0.5):
-    """Poll until an ODrive USB device enumerates, instead of guessing with a fixed sleep."""
-    start = time.time()
-    while time.time() - start < timeout:
-        result = subprocess.run(["lsusb"], capture_output=True, text=True)
-        if ODRIVE_USB_ID in result.stdout:
-            return
-        time.sleep(poll_interval)
-    raise TimeoutError(f"ODrive USB device did not enumerate within {timeout}s")
+def odrive_usb_devices():
+    """Return one lsusb entry per board, including its current bus address."""
+    result = subprocess.run(
+        ["lsusb", "-d", ODRIVE_USB_ID], capture_output=True, text=True
+    )
+    if result.returncode not in (0, 1) or result.stderr.strip():
+        raise RuntimeError(f"lsusb failed: {result.stderr.strip() or result.returncode}")
+    return set(result.stdout.splitlines())
 
 
-def connect(serial_number=None, timeout=30):
-    """Wait for the board to be on USB, then open a Python connection to it."""
-    wait_for_odrive_usb()
-    time.sleep(1.0)  # let the board finish booting after enumeration
-    if serial_number:
-        return odrive.find_any(serial_number=serial_number, timeout=timeout)
-    return odrive.find_any(timeout=timeout)
+def wait_for_odrive_usb(timeout=USB_TIMEOUT, previous_devices=(), *, allow_unchanged_after=None):
+    """Wait for USB enumeration, or for a save that leaves the USB bus unchanged."""
+    start = time.monotonic()
+    previous_devices = set(previous_devices)
+    remaining_devices = previous_devices.copy()
+    announced = False
+
+    while True:
+        devices = odrive_usb_devices()
+        if devices - remaining_devices:
+            return devices
+        remaining_devices.intersection_update(devices)
+
+        elapsed = time.monotonic() - start
+        if (allow_unchanged_after is not None and elapsed >= allow_unchanged_after
+                and devices and devices == previous_devices):
+            return devices
+        remaining = timeout - elapsed
+        if remaining <= 0:
+            raise TimeoutError(
+                f"ODrive USB device {ODRIVE_USB_ID} did not enumerate within {timeout:g}s. "
+                "Check the USB cable and, in UTM, attach the XDrive from the USB menu."
+            )
+        if not announced:
+            print("Waiting for ODrive USB. In UTM, reattach the XDrive if it disconnects.",
+                  flush=True)
+            announced = True
+        time.sleep(min(0.5, remaining))
+
+
+def connect(serial_number=None, timeout=USB_TIMEOUT, previous_devices=(), *, allow_unchanged_after=None):
+    """Wait for USB and retry discovery until the selected board responds."""
+    deadline = time.monotonic() + timeout
+    devices = wait_for_odrive_usb(
+        timeout, previous_devices, allow_unchanged_after=allow_unchanged_after
+    )
+    if serial_number is None and len(devices) != 1:
+        raise RuntimeError("Multiple ODrives are connected. Specify --serial-number.")
+
+    last_error = None
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            odrv = odrive.find_any(serial_number=serial_number, timeout=min(remaining, 3.0))
+            _ = odrv.vbus_voltage
+            return odrv
+        except (TimeoutError, odrive.DeviceLostException) as exc:
+            last_error = exc
+            time.sleep(min(0.5, max(0, deadline - time.monotonic())))
+
+    target = serial_number or "on USB"
+    raise TimeoutError(
+        f"ODrive {target} did not respond within {timeout:g}s. "
+        "Check the USB attachment, serial number, and device permissions."
+    ) from last_error
 
 
 def find_odrivetool_executable():
@@ -140,8 +187,10 @@ def apply_flags_and_save(odrv, axis_num, can_node_id, startup_closed_loop):
     axis.config.startup_closed_loop_control = startup_closed_loop
     print("Saving configuration (device will reboot)...")
     try:
-        odrv.save_configuration()
-    except Exception:
+        if odrv.save_configuration() is False:
+            raise RuntimeError("The controller refused to save its configuration.")
+        odrv.reboot()
+    except odrive.DeviceLostException:
         pass  # save_configuration() reboots and drops the connection, expected
 
 
@@ -200,13 +249,17 @@ def main():
     parser.add_argument("--axis", type=int, choices=[0, 1], default=0, help="Axis to calibrate (default: 0)")
     parser.add_argument("--serial-number", help="Target a specific ODrive (needed if several are plugged in)")
     parser.add_argument("--max-attempts", type=int, default=3, help="Calibration attempts before giving up (default: 3)")
+    parser.add_argument("--usb-timeout", type=int, default=USB_TIMEOUT,
+                        help=f"Seconds to wait for USB attachment and discovery (default: {USB_TIMEOUT})")
     parser.add_argument("--can-node-id", type=int, default=None,
                         help="CAN node ID for this axis. If omitted you are asked up front.")
     parser.add_argument("--encoder-bandwidth", type=float, default=None,
                         help="Override encoder.config.bandwidth before calibration (e.g. 300 to reduce noise)")
     parser.add_argument("--startup-closed-loop", action="store_true",
-                        help="Enter closed loop automatically on boot (off by default, the axis powers up energized)")
+                        help="Enter closed loop automatically on boot after calibration")
     args = parser.parse_args()
+    if args.usb_timeout <= 0:
+        parser.error("--usb-timeout must be positive")
 
     odrivetool_exe = find_odrivetool_executable()
     if not odrivetool_exe:
@@ -226,27 +279,38 @@ def main():
 
     # --- Step 1: restore-config BEFORE any Python connection is opened ---
     print(f"Restoring config from {args.config} (no Python connection open yet)...")
-    restore_cmd = [odrivetool_exe, "restore-config", args.config]
+    restore_cmd = [odrivetool_exe]
     if args.serial_number:
         restore_cmd += ["--serial-number", args.serial_number]
+    restore_cmd += ["restore-config", args.config]
 
     restore_attempts = 5
     for attempt in range(1, restore_attempts + 1):
-        result = subprocess.run(restore_cmd)
+        before_restore = wait_for_odrive_usb(args.usb_timeout)
+        if args.serial_number is None and len(before_restore) != 1:
+            raise RuntimeError("Multiple ODrives are connected. Specify --serial-number.")
+        try:
+            result = subprocess.run(restore_cmd, timeout=args.usb_timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(
+                "restore-config timed out. Check the USB attachment and controller state "
+                "before retrying."
+            ) from exc
         if result.returncode == 0:
             break
         print(f"  restore-config attempt {attempt}/{restore_attempts} failed (exit {result.returncode}), retrying...")
-        wait_for_odrive_usb()
         time.sleep(1.5)
     else:
         raise RuntimeError(f"restore-config failed after {restore_attempts} attempts, check hardware/USB.")
 
-    print("Config restored (read-only property warnings above are harmless). Waiting for board to settle...")
-    time.sleep(3)
-
     # --- Step 2: the one Python connection ---
-    print("Connecting...")
-    odrv = connect(args.serial_number)
+    print("Config restored. Waiting for the board to be ready...")
+    # Some firmware saves during restore without rebooting. Allow the same USB
+    # address after it has had time to disappear, while still handling a USB reset.
+    odrv = connect(
+        args.serial_number, args.usb_timeout, before_restore,
+        allow_unchanged_after=min(3.0, args.usb_timeout / 2),
+    )
     serial = f"{odrv.serial_number:012X}"
     print(f"Connected to {serial}")
 
@@ -285,9 +349,10 @@ def main():
     # --- Step 4: flags + CAN ID + ONE save/reboot, then verify (retry once if anything did not stick) ---
     saved_offset = axis.encoder.config.offset_float
     for save_attempt in (1, 2):
+        before_save = odrive_usb_devices()
         apply_flags_and_save(odrv, args.axis, args.can_node_id, args.startup_closed_loop)
         print("Waiting for board to come back up...")
-        odrv = connect(serial)
+        odrv = connect(serial, args.usb_timeout, before_save)
         problems, warnings = verify_after_reboot(
             odrv, args.axis, args.can_node_id, args.startup_closed_loop, saved_offset
         )

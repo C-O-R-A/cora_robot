@@ -13,17 +13,7 @@ candump can0
 Publish a joint trajectory:
 
 ```bash
-ros2 topic pub --once /joint_trajectory_controller/joint_trajectory \
-  trajectory_msgs/msg/JointTrajectory \
-  "{
-    joint_names: ['J1'],
-    points: [
-      {
-        velocities: [0.1, 0.0, -0.1],
-        time_from_start: {sec: 0, nanosec: 0}
-      }
-    ]
-  }"
+ros2 topic pub --once /joint_trajectory_controller/joint_trajectory   trajectory_msgs/msg/JointTrajectory   "{joint_names: ['J1'], points: [{positions: [0.1], time_from_start: {sec: 2, nanosec: 0}}]}"
 ```
 
 Launch the joint trajectory controller GUI:
