@@ -22,6 +22,8 @@ Launch the joint trajectory controller GUI:
 ros2 run rqt_joint_trajectory_controller rqt_joint_trajectory_controller
 ```
 
+The trajectory controller requires both positions and velocities in its waypoints. Configure suitable PID gains for J2 and J3 in `test_controllers.yaml` before relying on them to track trajectories.
+
 ## odrivecli commands
 
 Restore or back up an ODrive configuration:

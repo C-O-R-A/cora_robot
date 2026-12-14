@@ -39,11 +39,11 @@ The reccomended setup for development is as follows:
    ```
 
 2. Running Calibration
-    ```bash Odesc controller + 6354 motor
-    python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0
+    ```bash Xdrive controller + 6354 motor
+    python3 quicksetup_xdrive.py configs/6354_270kv/6354_mks_xdrive.json --axis 0 --startup-closed-loop
     ```
 
-    ```bash Xdrive controller + 6354 motor
+    ```bash Odesc controller + 6354 motor
     python3 quicksetup_odesc.py configs/6354_270kv/closed_loop_6354.json --axis 0
     ```
 

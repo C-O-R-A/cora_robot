@@ -23,7 +23,7 @@
             rpy="0.000000 0.000000 0.000000"/>
   </xacro:R120>
 
-  <!-- <xacro:R120
+  <xacro:R120
     prefix="J2"
     parent_connection="J1_joint_out"
     input="joint_in"
@@ -39,9 +39,9 @@
     input="joint_in"
     lower="-3.14159"
     upper="3.14159">
-    <origin xyz="0.000000 0.000000 0.000000"
+    <origin xyz="0.000000 0.000000 0.00000"
             rpy="0.000000 0.000000 0.000000"/>
-  </xacro:R120> -->
+  </xacro:R120>
 
   <ros2_control name="CoraTestJoint" type="system">
 
@@ -52,12 +52,12 @@
     </hardware>
 
     <joint name="J1">
-      <param name="node_id">2</param>
-      <param name="transmission">211</param>
+      <param name="node_id">0</param>
+      <param name="transmission">190</param>
       <param name="is_fake">false</param>
       <param name="pos_gain">0</param>
-      <param name="vel_gain">0.1</param>
-      <param name="vel_integrator_gain">0.05</param>
+      <param name="vel_gain">0.007000000216066837</param>
+      <param name="vel_integrator_gain">0.009999999776482582</param>
 
       <command_interface name="velocity"/>
 
@@ -65,11 +65,12 @@
       <state_interface name="velocity"/>
     </joint>
 
-    <!-- <joint name="J2">
+    <joint name="J2">
       <param name="node_id">1</param>
-      <param name="transmission">160</param>
+      <param name="transmission">211</param>
+      <param name="is_fake">false</param>
       <param name="pos_gain">0</param>
-      <param name="vel_gain">0.1</param>
+      <param name="vel_gain">0.0001</param>
       <param name="vel_integrator_gain">0.05</param>
 
       <command_interface name="velocity"/>
@@ -81,15 +82,16 @@
     <joint name="J3">
       <param name="node_id">2</param>
       <param name="transmission">211</param>
+      <param name="is_fake">false</param>
       <param name="pos_gain">0</param>
-      <param name="vel_gain">0.1</param>
+      <param name="vel_gain">0.0001</param>
       <param name="vel_integrator_gain">0.05</param>
 
       <command_interface name="velocity"/>
 
       <state_interface name="position"/>
       <state_interface name="velocity"/>
-    </joint> -->
+    </joint>
 
   </ros2_control>
 
